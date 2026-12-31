@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IARobotica — Robot Autónomo 2D (A* + Sensor LiDAR)</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --soft: #f8fafc;
+      --border: #d6e0ec;
+      --text: #0f172a;
+      --muted: #52627a;
+      --accent: #0ea5e9;
+      --accent-dark: #0369a1;
+      --ok-bg: #ecfdf3; --ok-bd: #a6f4c5; --ok-tx: #067647;
+      --danger-bg: #fef2f2; --danger-bd: #fecaca; --danger-tx: #b42318;
+      --radius: 12px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: linear-gradient(120deg, #0f172a, #0369a1);
+      color: #fff;
+      padding: 20px 28px;
+    }
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header p { margin: 4px 0 0; color: #bae6fd; font-size: 0.9rem; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; }
+
+    .container { max-width: 1280px; margin: 22px auto 40px; padding: 0 20px; }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(360px, 1.45fr) minmax(300px, 0.95fr);
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 1.05rem; }
+    .subtitle { margin: 0 0 12px; color: var(--muted); font-size: 0.86rem; }
+
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--soft);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip:hover { background: #e0f2fe; border-color: #7dd3fc; color: var(--accent-dark); }
+    .chip.active { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+
+    button.primary {
+      background: var(--accent-dark);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px;
+      text-align: center;
+    }
+    .kpi-val { font-size: 1.12rem; font-weight: 800; color: var(--accent-dark); }
+    .kpi-lbl { font-size: 0.72rem; color: var(--muted); }
+
+    canvas#simCanvas {
+      width: 100%;
+      max-width: 720px;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+      border-radius: 10px;
+      border: 2px solid #0f172a;
+      background: #0f172a;
+      cursor: pointer;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .swatch {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .badge {
+      display: inline-flex;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .badge.ok { background: var(--ok-bg); border-color: var(--ok-bd); color: var(--ok-tx); }
+    .badge.danger { background: var(--danger-bg); border-color: var(--danger-bd); color: var(--danger-tx); }
+
+    .log-list {
+      max-height: 460px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .log-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--soft);
+      font-size: 0.81rem;
+    }
+    .log-item.replan { background: #fff7ed; border-color: #fed7aa; }
+    .log-item.goal { background: #ecfdf3; border-color: #a6f4c5; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>IARobotica — Robot Autónomo de Bodega (A* + LiDAR 2D)</h1>
+        <p>Ciclo Agéntico: Percepción LiDAR → Mapa de Creencias → Planificación Óptima A* → Replanificación Dinámica</p>
+      </div>
+      <div class="pill">
+        <span class="dot"></span>
+        <span id="statusPill">Simulador listo</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <section class="card" aria-label="Controles de simulación">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <div class="row" id="scenarioButtons"></div>
+        <span id="missionBadge" class="badge ok">—</span>
+      </div>
+
+      <div class="row">
+        <button type="button" class="primary" id="playBtn">Play / Pausa</button>
+        <button type="button" class="secondary" id="stepBtn">Siguiente Paso</button>
+        <button type="button" class="secondary" id="endBtn">Ver Ruta Final</button>
+        <button type="button" class="secondary" id="resetObstaclesBtn">Restaurar Obstáculos</button>
+
+        <label for="rangeSlider" style="font-size:0.83rem; font-weight:600; margin-left:8px;">
+          Radio LiDAR (<span id="rangeVal">4</span> celdas):
+        </label>
+        <input id="rangeSlider" type="range" min="2" max="7" value="4" />
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card" aria-label="Mapa 2D interactivo">
+        <h2>1. Simulación Visual en Vivo (Clic en el mapa para poner/quitar obstáculos dinámicos)</h2>
+        <p class="subtitle" id="scenarioDesc">El robot conoce las estanterías fijas, pero solo descubre los obstáculos dinámicos cuando entran en su radio LiDAR.</p>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <canvas id="simCanvas" width="720" height="480"></canvas>
+
+        <div class="legend">
+          <span><span class="swatch" style="background:#38bdf8;"></span>Robot + LiDAR 2D</span>
+          <span><span class="swatch" style="background:#10b981;"></span>Inicio (S) / Destino (G)</span>
+          <span><span class="swatch" style="background:#334155;"></span>Estantería Fija</span>
+          <span><span class="swatch" style="background:#f59e0b;"></span>Obstáculo Dinámico Oculto</span>
+          <span><span class="swatch" style="background:#ef4444;"></span>Obstáculo Detectado por LiDAR</span>
+          <span><span class="swatch" style="background:#22c55e;"></span>Ruta A* Planificada</span>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Telemetría del agente">
+        <h2>2. Bitácora de Percepción y Replanificación A*</h2>
+        <p class="subtitle">Eventos registrados por el robot autónomo en tiempo real.</p>
+        <div class="log-list" id="telemetryLog"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+    const rangeSlider = document.getElementById("rangeSlider");
+    const rangeVal = document.getElementById("rangeVal");
+
+    let scenarios = [];
+    let activeScenarioId = "bodega_estanterias";
+    let extraObstacles = [];
+    let removedObstacles = [];
+    let sim = null;
+    let frameIdx = 0;
+    let timer = null;
+
+    function el(tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined && text !== null) n.textContent = String(text);
+      return n;
+    }
+
+    function stopTimer() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      document.getElementById("playBtn").textContent = "Play / Pausa";
+    }
+
+    function renderKPIs(frame) {
+      const kpiGrid = document.getElementById("kpiGrid");
+      kpiGrid.replaceChildren();
+      [
+        [frame.step + " / " + sim.metrics.steps_taken, "Paso Actual"],
+        [sim.metrics.replan_count, "Replanificaciones A*"],
+        [frame.discovered_dynamic.length + " / " + sim.dynamic_obstacles.length, "Obstáculos LiDAR"],
+        [sim.metrics.total_astar_nodes_explored, "Nodos A* Explorados"],
+        [frame.battery_pct + "%", "Batería Robot"]
+      ].forEach(([val, lbl]) => {
+        const k = el("div", "kpi");
+        k.append(el("div", "kpi-val", val), el("div", "kpi-lbl", lbl));
+        kpiGrid.appendChild(k);
+      });
+    }
+
+    function drawFrame(idx) {
+      if (!sim || !sim.frames.length) return;
+      frameIdx = Math.max(0, Math.min(idx, sim.frames.length - 1));
+      const frame = sim.frames[frameIdx];
+      const rows = sim.rows, cols = sim.cols;
+      const cw = canvas.width / cols;
+      const ch = canvas.height / rows;
+
+      // Fondo grilla
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Líneas de grilla
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      for (let r = 0; r <= rows; r++) {
+        ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(canvas.width, r * ch); ctx.stroke();
+      }
+      for (let c = 0; c <= cols; c++) {
+        ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, canvas.height); ctx.stroke();
+      }
+
+      // Celdas exploradas por A* en el paso actual
+      ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+      (frame.explored || []).forEach(([r, c]) => {
+        ctx.fillRect(c * cw + 1, r * ch + 1, cw - 2, ch - 2);
+      });
+
+      // Estanterías fijas
+      ctx.fillStyle = "#334155";
+      sim.static_obstacles.forEach(([r, c]) => {
+        ctx.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+      });
+
+      // Obstáculos dinámicos (ocultos en ámbar translúcido, descubiertos en rojo sólido)
+      const discoveredSet = new Set(frame.discovered_dynamic.map((p) => p[0] + "," + p[1]));
+      sim.dynamic_obstacles.forEach(([r, c]) => {
+        const seen = discoveredSet.has(r + "," + c);
+        ctx.fillStyle = seen ? "#ef4444" : "rgba(245, 158, 11, 0.45)";
+        ctx.fillRect(c * cw + 4, r * ch + 4, cw - 8, ch - 8);
+        ctx.strokeStyle = seen ? "#fecaca" : "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(c * cw + 4, r * ch + 4, cw - 8, ch - 8);
+      });
+
+      // Inicio y Destino
+      const [sr, sc] = sim.start;
+      const [gr, gc] = sim.goal;
+      ctx.fillStyle = "rgba(16, 185, 129, 0.35)";
+      ctx.fillRect(sc * cw + 2, sr * ch + 2, cw - 4, ch - 4);
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(gc * cw + 2, gr * ch + 2, cw - 4, ch - 4);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("S", sc * cw + cw / 2, sr * ch + ch / 2);
+      ctx.fillText("G", gc * cw + cw / 2, gr * ch + ch / 2);
+
+      // Estela recorrida
+      if (frame.trajectory.length > 1) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        frame.trajectory.forEach(([r, c], i) => {
+          const x = c * cw + cw / 2, y = r * ch + ch / 2;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      // Ruta A* planificada restante
+      if (frame.planned_path.length > 1) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        frame.planned_path.forEach(([r, c], i) => {
+          const x = c * cw + cw / 2, y = r * ch + ch / 2;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Rayos LiDAR 2D
+      const [rr, rc] = frame.pos;
+      const rx = rc * cw + cw / 2;
+      const ry = rr * ch + ch / 2;
+      (frame.lidar_rays || []).forEach((ray) => {
+        ctx.strokeStyle = ray.hit ? "rgba(248, 113, 113, 0.55)" : "rgba(56, 189, 248, 0.28)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(ray.end_c * cw + cw / 2, ray.end_r * ch + ch / 2);
+        ctx.stroke();
+      });
+
+      // Robot autónomo
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(rx, ry, Math.min(cw, ch) * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      renderKPIs(frame);
+    }
+
+    function renderTelemetry() {
+      const box = document.getElementById("telemetryLog");
+      box.replaceChildren();
+      sim.telemetry.forEach((ev) => {
+        const isReplan = ev.event.startsWith("REPLAN");
+        const isGoal = ev.event === "DESTINO_ALCANZADO";
+        const item = el("div", "log-item" + (isReplan ? " replan" : (isGoal ? " goal" : "")));
+        item.append(
+          el("strong", "", "Paso " + ev.step + " · " + ev.event),
+          el("div", "", ev.detail)
+        );
+        box.appendChild(item);
+      });
+    }
+
+    function startPlayback() {
+      stopTimer();
+      if (frameIdx >= sim.frames.length - 1) frameIdx = 0;
+      document.getElementById("playBtn").textContent = "Pausar";
+      timer = setInterval(() => {
+        if (frameIdx < sim.frames.length - 1) {
+          drawFrame(frameIdx + 1);
+        } else {
+          stopTimer();
+        }
+      }, 170);
+    }
+
+    async function runSimulation(autoPlay = true) {
+      stopTimer();
+      const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenario_id: activeScenarioId,
+          sensor_range: Number(rangeSlider.value),
+          extra_dynamic_obstacles: extraObstacles,
+          removed_dynamic_obstacles: removedObstacles
+        })
+      });
+      const data = await res.json();
+      sim = data.simulation;
+
+      const sc = scenarios.find((s) => s.id === activeScenarioId);
+      if (sc) document.getElementById("scenarioDesc").textContent = sc.description;
+
+      const badge = document.getElementById("missionBadge");
+      badge.textContent = sim.status === "GOAL_REACHED" ? "DESTINO ALCANZADO" : sim.status;
+      badge.className = "badge " + (sim.status === "GOAL_REACHED" ? "ok" : "danger");
+      document.getElementById("statusPill").textContent =
+        sim.metrics.steps_taken + " pasos · " + sim.metrics.replan_count + " replanificación(es) A*";
+
+      renderTelemetry();
+      drawFrame(0);
+      if (autoPlay) startPlayback();
+    }
+
+    // Clic en el canvas para agregar/quitar obstáculos dinámicos y re-simular
+    canvas.addEventListener("click", (e) => {
+      if (!sim) return;
+      const rect = canvas.getBoundingClientRect();
+      const c = Math.floor(((e.clientX - rect.left) / rect.width) * sim.cols);
+      const r = Math.floor(((e.clientY - rect.top) / rect.height) * sim.rows);
+      if ((r === sim.start[0] && c === sim.start[1]) || (r === sim.goal[0] && c === sim.goal[1])) return;
+      if (sim.static_obstacles.some((p) => p[0] === r && p[1] === c)) return;
+
+      const isCurrentlyDyn = sim.dynamic_obstacles.some((p) => p[0] === r && p[1] === c);
+      if (isCurrentlyDyn) {
+        extraObstacles = extraObstacles.filter((p) => !(p[0] === r && p[1] === c));
+        removedObstacles.push([r, c]);
+      } else {
+        removedObstacles = removedObstacles.filter((p) => !(p[0] === r && p[1] === c));
+        extraObstacles.push([r, c]);
+      }
+      runSimulation(true);
+    });
+
+    document.getElementById("playBtn").addEventListener("click", () => {
+      if (timer) stopTimer(); else startPlayback();
+    });
+    document.getElementById("stepBtn").addEventListener("click", () => {
+      stopTimer();
+      drawFrame(frameIdx + 1);
+    });
+    document.getElementById("endBtn").addEventListener("click", () => {
+      stopTimer();
+      drawFrame(sim.frames.length - 1);
+    });
+    document.getElementById("resetObstaclesBtn").addEventListener("click", () => {
+      extraObstacles = [];
+      removedObstacles = [];
+      runSimulation(true);
+    });
+
+    rangeSlider.addEventListener("input", () => { rangeVal.textContent = rangeSlider.value; });
+    rangeSlider.addEventListener("change", () => runSimulation(true));
+
+    fetch("/api/scenarios").then((r) => r.json()).then((info) => {
+      scenarios = info.scenarios;
+      const box = document.getElementById("scenarioButtons");
+      scenarios.forEach((sc, idx) => {
+        const btn = el("button", "chip" + (idx === 0 ? " active" : ""), sc.name);
+        btn.type = "button";
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#scenarioButtons .chip").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeScenarioId = sc.id;
+          extraObstacles = [];
+          removedObstacles = [];
+          runSimulation(true);
+        });
+        box.appendChild(btn);
+      });
+      if (scenarios.length) {
+        activeScenarioId = scenarios[0].id;
+        runSimulation(true);
+      }
+    });
+  </script>
+</body>
+</html>
